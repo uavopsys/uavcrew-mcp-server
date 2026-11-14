@@ -60,6 +60,7 @@ EXPECTED_ENTITIES = [
     "checklist",
     "company",
     "service",
+    "lead",
     "record",
     "crew",
     "parts",
@@ -140,6 +141,35 @@ class TestChecklistEntity:
         assert actions["evaluate"]["method"] == "POST"
         assert "{id}" in actions["evaluate"]["path"]
         assert "evaluate" in actions["evaluate"]["path"]
+
+
+# =============================================================================
+# Lead entity (Sterling)
+# =============================================================================
+
+
+class TestLeadEntity:
+    """Test lead entity has the actions Sterling needs."""
+
+    def test_lead_path(self, manifest):
+        lead = manifest["entities"]["lead"]
+        assert lead["path"] == "/leads/"
+
+    def test_lead_is_searchable(self, manifest):
+        lead = manifest["entities"]["lead"]
+        assert lead.get("search") is True
+
+    def test_lead_create_action(self, manifest):
+        actions = manifest["entities"]["lead"]["actions"]
+        assert "create" in actions
+        assert actions["create"]["method"] == "POST"
+        assert actions["create"]["path"] == "/leads/"
+
+    def test_lead_update_action(self, manifest):
+        actions = manifest["entities"]["lead"]["actions"]
+        assert "update" in actions
+        assert actions["update"]["method"] == "PATCH"
+        assert "{id}" in actions["update"]["path"]
 
 
 # =============================================================================

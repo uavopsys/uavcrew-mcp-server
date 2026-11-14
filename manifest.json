@@ -148,6 +148,22 @@
                 }
             }
         },
+        "lead": {
+            "path": "/leads/",
+            "id_field": "id",
+            "read": true,
+            "search": true,
+            "actions": {
+                "create": {
+                    "method": "POST",
+                    "path": "/leads/"
+                },
+                "update": {
+                    "method": "PATCH",
+                    "path": "/leads/{id}"
+                }
+            }
+        },
         "record": {
             "path": "/records/",
             "id_field": "id",
