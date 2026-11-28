@@ -244,5 +244,9 @@
     "auth": {
         "mode": "dynamic",
         "resolver_path": "/internal/mcp/resolve-token"
+    },
+    "user_oauth": {
+        "introspection_path": "/oauth/introspect/",
+        "scopes": ["ayna:read", "ayna:write"]
     }
 }

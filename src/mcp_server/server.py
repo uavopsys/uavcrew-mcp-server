@@ -47,6 +47,7 @@ from .api_client import ApiClient
 from .auth import DelegationClaims, load_public_key, validate_delegation_token
 from .manifest import load_manifest, get_entity, get_entity_names, get_entity_actions
 from .token_resolver import TokenResolver
+from .user_oauth import UserOAuth, gateway_scopes, is_user_token
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ _api_base_url = (
 )
 _api_client = ApiClient(_api_base_url)
 _resolver = TokenResolver(_manifest.get("auth", {}), _api_base_url)
+_user_oauth = UserOAuth(_manifest.get("user_oauth", {}), _api_base_url)
 
 # ---------------------------------------------------------------------------
 # FastMCP instance
@@ -78,6 +80,9 @@ _current_token: ContextVar[str | None] = ContextVar("token", default=None)  # K4
 _current_t1_jwt: ContextVar[str | None] = ContextVar(
     "t1_jwt", default=None
 )  # Raw T1 JWT for dynamic resolver
+_current_is_user: ContextVar[bool] = ContextVar(
+    "is_user", default=False
+)  # True when a person's own AI app is calling (user OAuth token)
 
 # Load K3 at startup (if configured)
 _public_key = load_public_key(os.environ.get("MCP_JWT_PUBLIC_KEY_PATH", ""))
@@ -97,7 +102,13 @@ def _get_claims() -> DelegationClaims | None:
 
 
 def _agent_headers() -> dict[str, str] | None:
-    """Build X-Agent header from current claims, if available."""
+    """Build X-Agent header from current claims, if available.
+
+    Not sent for user OAuth tokens: the client API names the user and app
+    from the token itself.
+    """
+    if _current_is_user.get(False):
+        return None
     claims = _get_claims()
     if claims and claims.agent:
         return {"X-Agent": claims.agent}
@@ -828,19 +839,43 @@ async def checklist_remove_task(checklist_id: str, task_id: str) -> dict[str, An
 # ---------------------------------------------------------------------------
 
 
-class AuthMiddleware(BaseHTTPMiddleware):
-    """Validates Bearer token: T1 JWT using K3.
+def _resource_metadata_url(request: Request) -> str:
+    base = os.environ.get("MCP_PUBLIC_URL", "").strip().rstrip("/") or str(
+        request.base_url
+    ).rstrip("/")
+    return f"{base}/.well-known/oauth-protected-resource/mcp"
 
-    T1 JWT path: validates with K3, extracts tenant_id, looks up K4.
+
+def _unauthorized(request: Request, message: str) -> JSONResponse:
+    """401 that tells OAuth clients where to sign in (RFC 9728)."""
+    headers = {}
+    if _user_oauth.enabled:
+        headers["WWW-Authenticate"] = (
+            f'Bearer resource_metadata="{_resource_metadata_url(request)}"'
+        )
+    return JSONResponse(status_code=401, content={"error": message}, headers=headers)
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    """Validates the Bearer token. Two ways in, same tools:
+
+    T1 JWT (UAVCrew): validates with K3, extracts tenant_id, looks up K4.
+    User OAuth token ("aat_..."): introspected at the client's OAuth server,
+        then passed through so the client API applies that user's rights.
     No auth configured: allows all requests (development mode).
     """
 
     async def dispatch(self, request: Request, call_next):
-        if request.url.path == "/health":
+        if request.url.path == "/health" or request.url.path.startswith(
+            "/.well-known/"
+        ):
             return await call_next(request)
 
         auth_header = request.headers.get("authorization", "")
         token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
+
+        if token and is_user_token(token) and _user_oauth.enabled:
+            return await self._dispatch_user_token(request, call_next, token)
 
         # No auth configured — development mode
         if not _public_key:
@@ -854,10 +889,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 _current_token.set(None)
 
         if not token:
-            return JSONResponse(
-                status_code=401,
-                content={"error": "Missing authorization"},
-            )
+            return _unauthorized(request, "Missing authorization")
 
         # T1 JWT validation
         if token.count(".") == 2:
@@ -893,10 +925,28 @@ class AuthMiddleware(BaseHTTPMiddleware):
                     _current_token.set(None)
                     _current_t1_jwt.set(None)
 
-        return JSONResponse(
-            status_code=401,
-            content={"error": "Invalid or expired T1 token"},
+        return _unauthorized(request, "Invalid or expired T1 token")
+
+    async def _dispatch_user_token(self, request: Request, call_next, token: str):
+        info = await _user_oauth.introspect(token)
+        if info is None:
+            return _unauthorized(request, "Invalid or expired token")
+        claims = DelegationClaims(
+            tenant_id=info.org_id,
+            org_id=info.org_id,
+            agent=info.client_name or "user-app",
+            scope=gateway_scopes(info, get_entity_names(_manifest)),
+            max_tier="execute" if info.can_write else "read_only",
         )
+        _current_claims.set(claims)
+        _current_token.set(token)  # passed through; never swapped for K4
+        _current_is_user.set(True)
+        try:
+            return await call_next(request)
+        finally:
+            _current_claims.set(None)
+            _current_token.set(None)
+            _current_is_user.set(False)
 
 
 # ---------------------------------------------------------------------------
@@ -915,6 +965,16 @@ app = FastAPI(
 app.add_middleware(AuthMiddleware)
 
 
+@app.get("/.well-known/oauth-protected-resource")
+@app.get("/.well-known/oauth-protected-resource/mcp")
+async def protected_resource_metadata(request: Request):
+    """RFC 9728: tells OAuth clients which server signs users in."""
+    if not _user_oauth.enabled:
+        return JSONResponse(status_code=404, content={"error": "Not found"})
+    resource = str(request.base_url).rstrip("/") + "/mcp"
+    return _user_oauth.resource_metadata(resource)
+
+
 @app.get("/health")
 async def health():
     """Health check endpoint."""
@@ -930,6 +990,7 @@ async def health():
         "auth_mode": auth_mode,
         "token_resolution": token_mode,
         "resolver_url": resolver_url,
+        "user_oauth": _user_oauth.ready,
     }
 
 
