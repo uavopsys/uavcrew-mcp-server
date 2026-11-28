@@ -1,6 +1,6 @@
 """User OAuth tokens: people connecting their own AI app to the gateway.
 
-Covers discovery, the 401 hint, introspection (with cache), scope mapping,
+Covers discovery, the 401 hint, the token check (with cache), scope mapping,
 token pass-through, and that X-Agent is not sent for user tokens.
 """
 
@@ -11,15 +11,14 @@ from httpx import ASGITransport, AsyncClient
 import mcp_server.server as srv
 from mcp_server.user_oauth import UserOAuth, UserTokenInfo, gateway_scopes
 
-INTROSPECT_URL = "https://app.test/oauth/introspect/"
+TOKEN_INFO_URL = "https://app.test/oauth/token-info/"
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
 
 
 @pytest.fixture
 def oauth(monkeypatch):
-    monkeypatch.setenv("AYNA_OAUTH_CLIENT_ID", "gw-id")
-    monkeypatch.setenv("AYNA_OAUTH_CLIENT_SECRET", "gw-secret")
     monkeypatch.setenv("MCP_PUBLIC_URL", "https://mcp.test")
-    cfg = UserOAuth({"introspection_path": "/oauth/introspect/"}, "https://app.test/api/v1")
+    cfg = UserOAuth({"token_info_path": "/oauth/token-info/"}, "https://app.test/api/v1")
     orig_oauth, orig_pk = srv._user_oauth, srv._public_key
     srv._user_oauth = cfg
     srv._public_key = b"k3-configured"
@@ -27,9 +26,7 @@ def oauth(monkeypatch):
     srv._user_oauth, srv._public_key = orig_oauth, orig_pk
 
 
-def _mock_introspection(monkeypatch, payload, status=200, calls=None):
-    real = httpx.AsyncClient
-
+def _mock_token_info(monkeypatch, payload, status=200, calls=None):
     def handler(request: httpx.Request):
         if calls is not None:
             calls.append(request)
@@ -37,7 +34,7 @@ def _mock_introspection(monkeypatch, payload, status=200, calls=None):
 
     monkeypatch.setattr(
         "mcp_server.user_oauth.httpx.AsyncClient",
-        lambda **kw: real(transport=httpx.MockTransport(handler), **kw),
+        lambda **kw: _REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kw),
     )
 
 
@@ -53,7 +50,7 @@ ACTIVE = {
 
 def test_config_derives_from_api_base(oauth):
     assert oauth.issuer == "https://app.test"
-    assert oauth.introspection_url == INTROSPECT_URL
+    assert oauth.token_info_url == TOKEN_INFO_URL
     assert oauth.resource_url == "https://mcp.test/mcp"
     assert oauth.ready
 
@@ -92,43 +89,51 @@ async def test_401_points_to_metadata(oauth):
 
 @pytest.mark.anyio
 async def test_inactive_token_rejected(oauth, monkeypatch):
-    _mock_introspection(monkeypatch, {"active": False})
+    _mock_token_info(monkeypatch, {"active": False}, status=401)
     async with AsyncClient(transport=ASGITransport(app=srv.app), base_url="http://test") as c:
         resp = await c.post("/mcp", json={}, headers={"Authorization": "Bearer aat_x"})
     assert resp.status_code == 401
 
 
 @pytest.mark.anyio
-async def test_introspection_uses_basic_auth_and_caches(oauth, monkeypatch):
+async def test_token_check_sends_only_the_users_token_and_caches(oauth, monkeypatch):
     calls = []
-    _mock_introspection(monkeypatch, ACTIVE, calls=calls)
-    info = await oauth.introspect("aat_abc")
-    again = await oauth.introspect("aat_abc")
+    _mock_token_info(monkeypatch, ACTIVE, calls=calls)
+    info = await oauth.check_token("aat_abc")
+    again = await oauth.check_token("aat_abc")
     assert info and again and info.client_name == "Claude"
     assert len(calls) == 1
-    assert calls[0].url == INTROSPECT_URL
-    assert calls[0].headers["authorization"].startswith("Basic ")
-    assert b"token=aat_abc" in calls[0].content
+    assert calls[0].method == "GET"
+    assert calls[0].url == TOKEN_INFO_URL
+    assert calls[0].headers["authorization"] == "Bearer aat_abc"
 
 
 @pytest.mark.anyio
-async def test_introspection_fails_closed(oauth, monkeypatch):
-    _mock_introspection(monkeypatch, {"error": "invalid_client"}, status=401)
-    assert await oauth.introspect("aat_abc") is None
+async def test_token_check_fails_closed(oauth, monkeypatch):
+    _mock_token_info(monkeypatch, {"active": False}, status=401)
+    assert await oauth.check_token("aat_abc") is None
+    _mock_token_info(monkeypatch, {"error": "boom"}, status=500)
+    assert await oauth.check_token("aat_abc") is None
 
 
 @pytest.mark.anyio
-async def test_not_ready_without_credentials(monkeypatch):
-    monkeypatch.delenv("AYNA_OAUTH_CLIENT_ID", raising=False)
-    monkeypatch.delenv("AYNA_OAUTH_CLIENT_SECRET", raising=False)
-    cfg = UserOAuth({"introspection_path": "/oauth/introspect/"}, "https://app.test/api/v1")
+async def test_ready_without_any_gateway_secret(monkeypatch):
+    for name in ("AYNA_OAUTH_CLIENT_ID", "AYNA_OAUTH_CLIENT_SECRET", "AYNA_OAUTH_TOKEN_INFO_URL"):
+        monkeypatch.delenv(name, raising=False)
+    cfg = UserOAuth({"token_info_path": "/oauth/token-info/"}, "https://app.test/api/v1")
+    assert cfg.ready
+
+
+@pytest.mark.anyio
+async def test_off_without_user_oauth_config():
+    cfg = UserOAuth({}, "https://app.test/api/v1")
     assert not cfg.ready
-    assert await cfg.introspect("aat_abc") is None
+    assert await cfg.check_token("aat_abc") is None
 
 
 @pytest.mark.anyio
 async def test_user_token_passed_through_without_x_agent(oauth, monkeypatch):
-    _mock_introspection(monkeypatch, ACTIVE)
+    _mock_token_info(monkeypatch, ACTIVE)
     seen = {}
 
     async def fake_get(path, token, extra_headers=None, **kw):

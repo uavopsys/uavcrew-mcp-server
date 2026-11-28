@@ -246,7 +246,7 @@
         "resolver_path": "/internal/mcp/resolve-token"
     },
     "user_oauth": {
-        "introspection_path": "/oauth/introspect/",
+        "token_info_path": "/oauth/token-info/",
         "scopes": ["ayna:read", "ayna:write"]
     }
 }

@@ -860,7 +860,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
     """Validates the Bearer token. Two ways in, same tools:
 
     T1 JWT (UAVCrew): validates with K3, extracts tenant_id, looks up K4.
-    User OAuth token ("aat_..."): introspected at the client's OAuth server,
+    User OAuth token ("aat_..."): checked at the client's token-info endpoint,
         then passed through so the client API applies that user's rights.
     No auth configured: allows all requests (development mode).
     """
@@ -928,7 +928,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         return _unauthorized(request, "Invalid or expired T1 token")
 
     async def _dispatch_user_token(self, request: Request, call_next, token: str):
-        info = await _user_oauth.introspect(token)
+        info = await _user_oauth.check_token(token)
         if info is None:
             return _unauthorized(request, "Invalid or expired token")
         claims = DelegationClaims(

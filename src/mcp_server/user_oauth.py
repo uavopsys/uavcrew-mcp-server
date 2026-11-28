@@ -4,8 +4,9 @@ Second way into the gateway, next to UAVCrew's T1 JWT. Same tools for both.
 
   1. The app signs the user in at the client's OAuth server (Ayna) and gets
      an opaque access token (prefix "aat_").
-  2. The gateway checks it with RFC 7662 introspection, authenticating as its
-     own confidential client (AYNA_OAUTH_CLIENT_ID / AYNA_OAUTH_CLIENT_SECRET).
+  2. The gateway asks the client's token-info endpoint what the token may do,
+     sending the user's token itself as the Bearer. The token proves itself,
+     so the gateway holds no secret for this: nothing to store or rotate.
   3. The token itself is passed through to the client API, which applies the
      user's own rights. The gateway never swaps it for an org key (K4).
 
@@ -39,7 +40,7 @@ def is_user_token(token: str) -> bool:
 
 @dataclass
 class UserTokenInfo:
-    """What introspection says about an active user token."""
+    """What the client's token-info endpoint says about an active user token."""
 
     sub: str
     org_id: str
@@ -70,7 +71,7 @@ def _origin(url: str) -> str:
 
 
 class UserOAuth:
-    """Config plus a short-lived introspection cache."""
+    """Config plus a short-lived token-check cache."""
 
     def __init__(self, config: dict, api_base_url: str):
         self.enabled = bool(config)
@@ -78,13 +79,9 @@ class UserOAuth:
             "issuer", ""
         ).strip() or _origin(api_base_url)
         self.issuer = issuer.rstrip("/")
-        self.introspection_url = os.environ.get(
-            "AYNA_OAUTH_INTROSPECTION_URL", ""
-        ).strip() or (
-            _origin(api_base_url) + config.get("introspection_path", "/oauth/introspect/")
+        self.token_info_url = os.environ.get("AYNA_OAUTH_TOKEN_INFO_URL", "").strip() or (
+            _origin(api_base_url) + config.get("token_info_path", "/oauth/token-info/")
         )
-        self.client_id = os.environ.get("AYNA_OAUTH_CLIENT_ID", "").strip()
-        self.client_secret = os.environ.get("AYNA_OAUTH_CLIENT_SECRET", "").strip()
         public_url = os.environ.get("MCP_PUBLIC_URL", "").strip().rstrip("/")
         self.resource_url = (
             os.environ.get("MCP_RESOURCE_URL", "").strip()
@@ -95,9 +92,7 @@ class UserOAuth:
 
     @property
     def ready(self) -> bool:
-        return self.enabled and bool(
-            self.issuer and self.introspection_url and self.client_id and self.client_secret
-        )
+        return self.enabled and bool(self.issuer and self.token_info_url)
 
     def resource_metadata(self, resource_url: str) -> dict:
         return {
@@ -107,7 +102,7 @@ class UserOAuth:
             "bearer_methods_supported": ["header"],
         }
 
-    async def introspect(self, token: str) -> UserTokenInfo | None:
+    async def check_token(self, token: str) -> UserTokenInfo | None:
         """Return token info if active, None otherwise (fail closed)."""
         if not self.ready:
             return None
@@ -119,21 +114,23 @@ class UserOAuth:
 
         try:
             async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
-                resp = await client.post(
-                    self.introspection_url,
-                    data={"token": token},
-                    auth=(self.client_id, self.client_secret),
+                resp = await client.get(
+                    self.token_info_url,
+                    headers={"Authorization": f"Bearer {token}"},
                 )
         except httpx.HTTPError as e:
-            logger.warning("Token introspection failed: %s", e)
+            logger.warning("Token check failed: %s", e)
+            return None
+        if resp.status_code == 401:
+            self._cache.pop(key, None)
             return None
         if resp.status_code != 200:
-            logger.warning("Token introspection returned HTTP %s", resp.status_code)
+            logger.warning("Token check returned HTTP %s", resp.status_code)
             return None
         try:
             data = resp.json()
         except ValueError:
-            logger.warning("Token introspection returned non-JSON")
+            logger.warning("Token check returned non-JSON")
             return None
         if not data.get("active"):
             self._cache.pop(key, None)
