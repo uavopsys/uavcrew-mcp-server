@@ -327,7 +327,7 @@ The setup wizard (`uavcrew setup`) can generate these configs for you.
 1. **HTTPS** — Always use a reverse proxy with TLS termination
 2. **API Keys** — Rotate K0 keys from the MCP connector detail page on UAVCrew
 3. **Per-Tenant Tokens** — Each tenant gets isolated API credentials (K4)
-4. **Scope Enforcement** — T1 JWTs carry scoped permissions per entity and operation
+4. **Access decisions stay with the caller** — the gateway checks who is calling (T1 JWT or user OAuth token) but not what they may do. UAVCrew decides which tools each agent gets (`agents.yaml`) and approves writes; for user tokens, Ayna enforces the user's rights. The gateway does not repeat those checks.
 5. **Network Isolation** — Bind to 127.0.0.1 behind a reverse proxy
 
 ---

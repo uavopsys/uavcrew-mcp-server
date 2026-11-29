@@ -1,6 +1,6 @@
 """User OAuth tokens: people connecting their own AI app to the gateway.
 
-Covers discovery, the 401 hint, the token check (with cache), scope mapping,
+Covers discovery, the 401 hint, the token check (with cache),
 token pass-through, and that X-Agent is not sent for user tokens.
 """
 
@@ -9,7 +9,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 import mcp_server.server as srv
-from mcp_server.user_oauth import UserOAuth, UserTokenInfo, gateway_scopes
+from mcp_server.user_oauth import UserOAuth
 
 TOKEN_INFO_URL = "https://app.test/oauth/token-info/"
 _REAL_ASYNC_CLIENT = httpx.AsyncClient
@@ -53,13 +53,6 @@ def test_config_derives_from_api_base(oauth):
     assert oauth.token_info_url == TOKEN_INFO_URL
     assert oauth.resource_url == "https://mcp.test/mcp"
     assert oauth.ready
-
-
-def test_scope_mapping():
-    read = UserTokenInfo(sub="", org_id="", client_name="", scopes=["ayna:read"])
-    write = UserTokenInfo(sub="", org_id="", client_name="", scopes=["ayna:read", "ayna:write"])
-    assert gateway_scopes(read, ["aircraft", "pilot"]) == ["read:aircraft", "read:pilot"]
-    assert "write:pilot" in gateway_scopes(write, ["aircraft", "pilot"])
 
 
 @pytest.mark.anyio
@@ -159,5 +152,4 @@ async def test_user_token_passed_through_without_x_agent(oauth, monkeypatch):
     assert seen["token"] == "aat_abc"
     assert seen["headers"] is None
     assert seen["claims"].agent == "Claude"
-    assert "read:aircraft" in seen["claims"].scope
-    assert "write:aircraft" not in seen["claims"].scope
+    assert seen["claims"].scope == ["ayna:read"]

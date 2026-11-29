@@ -47,7 +47,7 @@ from .api_client import ApiClient
 from .auth import DelegationClaims, load_public_key, validate_delegation_token
 from .manifest import load_manifest, get_entity, get_entity_names, get_entity_actions
 from .token_resolver import TokenResolver
-from .user_oauth import UserOAuth, gateway_scopes, is_user_token
+from .user_oauth import UserOAuth, is_user_token
 
 logger = logging.getLogger(__name__)
 
@@ -115,26 +115,6 @@ def _agent_headers() -> dict[str, str] | None:
     return None
 
 
-def _check_scope(entity: str, operation: str = "read") -> dict | None:
-    """Check if the current agent is authorized for an entity operation.
-
-    Returns None if authorized, or an error dict if not.
-    Only enforced when T1 claims are present (legacy mode skips scope checks).
-    """
-    claims = _get_claims()
-    if claims is None:
-        # Legacy mode — no scope enforcement
-        return None
-
-    required_scope = f"{operation}:{entity}"
-    if required_scope not in claims.scope:
-        return {
-            "success": False,
-            "error": f"Agent '{claims.agent}' not authorized for '{required_scope}'.",
-        }
-    return None
-
-
 # ---------------------------------------------------------------------------
 # Resource: entities://manifest
 # ---------------------------------------------------------------------------
@@ -180,9 +160,6 @@ async def get_entity_fn(entity: str, id: str | None = None) -> dict[str, Any]:
             "message": f"Read not available for '{entity}'.",
         }
 
-    scope_error = _check_scope(entity, "read")
-    if scope_error:
-        return scope_error
 
     token = _resolve_token()
     if not token:
@@ -243,9 +220,6 @@ async def list_entities(
             "message": f"Read not available for '{entity}'.",
         }
 
-    scope_error = _check_scope(entity, "read")
-    if scope_error:
-        return scope_error
 
     token = _resolve_token()
     if not token:
@@ -298,9 +272,6 @@ async def search(
                 "entity": entity,
                 "message": f"Search not available for '{entity}'.",
             }
-        scope_error = _check_scope(entity, "read")
-        if scope_error:
-            return scope_error
 
     token = _resolve_token()
     if not token:
@@ -374,11 +345,6 @@ async def action(
             "action": action,
             "message": f"Action '{action}' not available for '{entity}'. Available: {available_actions}",
         }
-
-    # Check write scope
-    scope_error = _check_scope(entity, "write")
-    if scope_error:
-        return scope_error
 
     token = _resolve_token()
     if not token:
@@ -935,7 +901,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             tenant_id=info.org_id,
             org_id=info.org_id,
             agent=info.client_name or "user-app",
-            scope=gateway_scopes(info, get_entity_names(_manifest)),
+            scope=info.scopes,  # recorded only; Ayna enforces read/write itself
             max_tier="execute" if info.can_write else "read_only",
         )
         _current_claims.set(claims)

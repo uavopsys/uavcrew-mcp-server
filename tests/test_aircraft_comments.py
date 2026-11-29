@@ -1,4 +1,4 @@
-"""Aircraft comments route through the generic action tool and write scope."""
+"""Aircraft comments route through the generic action tool."""
 
 import asyncio
 from unittest.mock import AsyncMock
@@ -20,13 +20,12 @@ def test_manifest_has_aircraft_comment_action(filename):
     assert "comment" not in manifest["entities"]
 
 
-@pytest.mark.parametrize("allowed", [True, False])
-def test_aircraft_comment_action(monkeypatch, allowed):
+def test_aircraft_comment_action(monkeypatch):
     request = AsyncMock(return_value={"success": True, "status_code": 201})
     monkeypatch.setattr(server._api_client, "request", request)
     claims = DelegationClaims(
         tenant_id="tenant-1", org_id="org-1", agent="sterling",
-        scope=["write:aircraft"] if allowed else ["read:aircraft"],
+        scope=["read:aircraft"],  # the gateway leaves access decisions to UAVCrew
     )
     claims_context = server._current_claims.set(claims)
     token_context = server._current_token.set("tenant-api-key")
@@ -36,17 +35,12 @@ def test_aircraft_comment_action(monkeypatch, allowed):
             entity="aircraft", action="add_comment", id="aircraft-uuid",
             params={"content": "Inspect propellers before next flight."},
         ))
-        if allowed:
-            assert result["success"] is True
-            request.assert_awaited_once_with(
-                "POST", "/aircraft/aircraft-uuid/comments", "tenant-api-key",
-                params={"content": "Inspect propellers before next flight."},
-                extra_headers={"X-Agent": "sterling"},
-            )
-        else:
-            assert result["success"] is False
-            assert "write:aircraft" in result["error"]
-            request.assert_not_awaited()
+        assert result["success"] is True
+        request.assert_awaited_once_with(
+            "POST", "/aircraft/aircraft-uuid/comments", "tenant-api-key",
+            params={"content": "Inspect propellers before next flight."},
+            extra_headers={"X-Agent": "sterling"},
+        )
     finally:
         server._current_token.reset(token_context)
         server._current_claims.reset(claims_context)

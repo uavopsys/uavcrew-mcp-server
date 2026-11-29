@@ -53,18 +53,6 @@ class UserTokenInfo:
         return SCOPE_WRITE in self.scopes
 
 
-def gateway_scopes(info: UserTokenInfo, entities: list[str]) -> list[str]:
-    """Map the user's grant to the gateway's per-entity scopes.
-
-    ayna:read -> read:<entity> for every entity; ayna:write adds write:<entity>.
-    The client API still enforces the user's rights on every call.
-    """
-    scopes = [f"read:{e}" for e in entities] if SCOPE_READ in info.scopes else []
-    if info.can_write:
-        scopes += [f"write:{e}" for e in entities]
-    return scopes
-
-
 def _origin(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
