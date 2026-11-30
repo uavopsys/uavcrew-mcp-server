@@ -1,7 +1,7 @@
 """Tests for API client: error sanitization and HTTP request handling."""
 
-import pytest
 import httpx
+import pytest
 import respx
 
 from mcp_server.api_client import ApiClient, _sanitize_error_details

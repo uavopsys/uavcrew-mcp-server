@@ -4,9 +4,6 @@ Tests the T1 JWT validation with K3 (public key).
 See AUTH_DECISION.md for the full key/token reference.
 """
 
-import os
-import tempfile
-import time
 from datetime import datetime, timedelta, timezone
 
 import jwt as pyjwt
@@ -15,11 +12,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from mcp_server.auth import (
-    DelegationClaims,
     load_public_key,
     validate_delegation_token,
 )
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
