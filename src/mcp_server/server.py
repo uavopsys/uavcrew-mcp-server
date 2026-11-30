@@ -45,7 +45,7 @@ from starlette.requests import Request
 from . import __version__
 from .api_client import ApiClient
 from .auth import DelegationClaims, load_public_key, validate_delegation_token
-from .manifest import load_manifest, get_entity, get_entity_names, get_entity_actions
+from .manifest import get_entity, get_entity_actions, get_entity_names, load_manifest
 from .token_resolver import TokenResolver
 from .user_oauth import UserOAuth, is_user_token
 
