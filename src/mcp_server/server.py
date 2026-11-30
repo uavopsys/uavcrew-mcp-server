@@ -41,6 +41,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
 from fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from . import __version__
 from .api_client import ApiClient
@@ -68,6 +69,41 @@ _user_oauth = UserOAuth(_manifest.get("user_oauth", {}), _api_base_url)
 # ---------------------------------------------------------------------------
 
 mcp = FastMCP(name="uavcrew-mcp-server")
+
+
+def _read_only(title: str) -> dict[str, Any]:
+    """Tool title and annotations for a tool that only reads data.
+
+    Claude's connector directory requires a title plus readOnlyHint or
+    destructiveHint on every tool; read-only tools can run without a prompt.
+    """
+    return {
+        "title": title,
+        "annotations": ToolAnnotations(
+            title=title,
+            readOnlyHint=True,
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=False,
+        ),
+    }
+
+
+def _write(title: str) -> dict[str, Any]:
+    """Tool title and annotations for a tool that creates, changes or deletes data.
+
+    destructiveHint is set on every write so clients ask the user first.
+    """
+    return {
+        "title": title,
+        "annotations": ToolAnnotations(
+            title=title,
+            readOnlyHint=False,
+            destructiveHint=True,
+            idempotentHint=False,
+            openWorldHint=False,
+        ),
+    }
 
 # ---------------------------------------------------------------------------
 # Auth context (threaded through to tools via contextvars)
@@ -136,7 +172,7 @@ def manifest_resource() -> str:
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(name="get_entity")
+@mcp.tool(name="get_entity", **_read_only("Get record"))
 async def get_entity_fn(entity: str, id: str | None = None) -> dict[str, Any]:
     """Get a single entity record by ID, or the singleton record for entities without IDs.
 
@@ -187,7 +223,7 @@ async def get_entity_fn(entity: str, id: str | None = None) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool()
+@mcp.tool(**_read_only("List records"))
 async def list_entities(
     entity: str,
     filters: dict[str, Any] | None = None,
@@ -246,7 +282,7 @@ async def list_entities(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool()
+@mcp.tool(**_read_only("Search records"))
 async def search(
     query: str,
     entity: str | None = None,
@@ -301,7 +337,7 @@ async def search(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool()
+@mcp.tool(**_write("Run record action"))
 async def action(
     entity: str,
     action: str,
@@ -374,7 +410,7 @@ async def action(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool()
+@mcp.tool(**_read_only("Read rule"))
 async def rule_read(rule_id: str) -> dict[str, Any]:
     """Read a rule with its policy text, child rules, and per-child linked tasks.
 
@@ -392,7 +428,7 @@ async def rule_read(rule_id: str) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(**_read_only("Show rule coverage"))
 async def rule_coverage(rule_id: str) -> dict[str, Any]:
     """Get all checklist tasks currently satisfying a rule.
 
@@ -411,7 +447,7 @@ async def rule_coverage(rule_id: str) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Add child rule"))
 async def rule_add_child(
     parent_rule_id: str, title: str, text: str = ""
 ) -> dict[str, Any]:
@@ -437,7 +473,7 @@ async def rule_add_child(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Update rule"))
 async def rule_update(
     rule_id: str,
     title: str | None = None,
@@ -470,7 +506,7 @@ async def rule_update(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Delete child rule"))
 async def rule_delete(rule_id: str) -> dict[str, Any]:
     """Delete a child rule (soft-delete).
 
@@ -488,7 +524,7 @@ async def rule_delete(rule_id: str) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Link task to rule"))
 async def rule_link_task(
     rule_id: str, checklist_id: str, task_id: str
 ) -> dict[str, Any]:
@@ -517,7 +553,7 @@ async def rule_link_task(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Unlink task from rule"))
 async def rule_unlink_task(
     rule_id: str, checklist_id: str, task_id: str
 ) -> dict[str, Any]:
@@ -545,7 +581,7 @@ async def rule_unlink_task(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool()
+@mcp.tool(**_read_only("Read checklist"))
 async def checklist_read(checklist_id: str) -> dict[str, Any]:
     """Read a checklist and all its tasks.
 
@@ -563,7 +599,7 @@ async def checklist_read(checklist_id: str) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(**_read_only("List checklists"))
 async def checklist_list(
     entity_type: str | None = None,
     context_tag: str | None = None,
@@ -590,7 +626,7 @@ async def checklist_list(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Create checklist"))
 async def checklist_create(
     title: str, entity_type: str, context_tag: str
 ) -> dict[str, Any]:
@@ -616,7 +652,7 @@ async def checklist_create(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Update checklist"))
 async def checklist_update(
     checklist_id: str,
     title: str | None = None,
@@ -674,7 +710,7 @@ async def _add_checklist_task(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Add manual task"))
 async def checklist_add_checkbox(
     checklist_id: str,
     text: str,
@@ -697,7 +733,7 @@ async def checklist_add_checkbox(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Add system check"))
 async def checklist_add_system_check(
     checklist_id: str,
     text: str,
@@ -721,7 +757,7 @@ async def checklist_add_system_check(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Add record task"))
 async def checklist_add_log_entry(
     checklist_id: str,
     text: str,
@@ -744,7 +780,7 @@ async def checklist_add_log_entry(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Update checklist task"))
 async def checklist_update_task(
     checklist_id: str,
     task_id: str,
@@ -781,7 +817,7 @@ async def checklist_update_task(
     )
 
 
-@mcp.tool()
+@mcp.tool(**_write("Remove checklist task"))
 async def checklist_remove_task(checklist_id: str, task_id: str) -> dict[str, Any]:
     """Remove a task from a checklist.
 

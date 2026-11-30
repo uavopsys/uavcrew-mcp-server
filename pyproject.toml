@@ -5,7 +5,7 @@ description = "MCP Gateway for UAVCrew AI agent access to customer data"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "fastmcp>=2.0.0",
+    "fastmcp>=2.10.0",
     "pydantic>=2.5.0",
     "python-dotenv>=1.0.0",
     "fastapi>=0.109.0",
