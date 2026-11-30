@@ -145,9 +145,11 @@ async def test_user_token_passed_through_without_x_agent(oauth, monkeypatch):
         "Authorization": "Bearer aat_abc",
         "Accept": "application/json, text/event-stream",
     }
-    async with srv.mcp_app.lifespan(srv.app):
-        async with AsyncClient(transport=ASGITransport(app=srv.app), base_url="http://test") as c:
-            resp = await c.post("/mcp", json=body, headers=headers)
+    async with (
+        srv.mcp_app.lifespan(srv.app),
+        AsyncClient(transport=ASGITransport(app=srv.app), base_url="http://test") as c,
+    ):
+        resp = await c.post("/mcp", json=body, headers=headers)
     assert resp.status_code == 200, resp.text
     assert seen["token"] == "aat_abc"
     assert seen["headers"] is None

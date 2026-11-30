@@ -21,7 +21,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Optional
 
 import typer
 from rich.console import Console
@@ -257,9 +256,10 @@ def _check_systemd_service() -> dict:
             ["systemctl", "is-enabled", SERVICE_NAME],
             capture_output=True,
             text=True,
+            check=False,
         )
         result["enabled"] = proc.returncode == 0
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - best-effort CLI check
         pass
 
     # Check if running
@@ -268,10 +268,11 @@ def _check_systemd_service() -> dict:
             ["systemctl", "is-active", SERVICE_NAME],
             capture_output=True,
             text=True,
+            check=False,
         )
         result["running"] = proc.stdout.strip() == "active"
         result["status"] = proc.stdout.strip()
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - best-effort CLI check
         pass
 
     return result
@@ -292,6 +293,7 @@ def _check_process_running(port: int = 8400) -> dict:
             ["ss", "-tlnp", f"sport = :{port}"],
             capture_output=True,
             text=True,
+            check=False,
         )
         if f":{port}" in proc.stdout:
             result["running"] = True
@@ -308,12 +310,13 @@ def _check_process_running(port: int = 8400) -> dict:
                     ["pgrep", "-c", "-P", result["pid"] or "0"],
                     capture_output=True,
                     text=True,
+                    check=False,
                 )
                 if worker_proc.returncode == 0:
                     result["workers"] = int(worker_proc.stdout.strip())
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - best-effort CLI check
                 pass
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - best-effort CLI check
         pass
 
     return result
@@ -338,7 +341,7 @@ def _check_manifest() -> dict:
         return result
 
     try:
-        from .manifest import load_manifest, get_entity_names, get_entity_actions
+        from .manifest import get_entity_actions, get_entity_names, load_manifest
 
         manifest = load_manifest(manifest_path)
         result["loaded"] = True
@@ -355,7 +358,7 @@ def _check_manifest() -> dict:
                 total_actions += len(actions)
         result["action_count"] = total_actions
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - best-effort CLI check
         result["errors"].append(str(e))
 
     return result
@@ -436,7 +439,7 @@ def status():
                 console.print(
                     f"  [green]\u2713[/green] Token resolution: dynamic (resolver: {resolver_path})"
                 )
-        except Exception:
+        except Exception:  # noqa: BLE001 - best-effort CLI check
             console.print(
                 "  [dim]-[/dim] Token resolution: unknown (could not read manifest)"
             )
@@ -475,7 +478,7 @@ def status():
         table.add_column("Entity", style="cyan")
         table.add_column("Actions", style="dim")
 
-        from .manifest import load_manifest, get_entity, get_entity_actions
+        from .manifest import get_entity, get_entity_actions, load_manifest
 
         try:
             manifest = load_manifest(manifest_info["path"])
@@ -485,7 +488,7 @@ def status():
                 action_names = ", ".join(actions.keys()) if actions else "read-only"
                 table.add_row(name, action_names)
             console.print(table)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - best-effort CLI check
             pass
 
     # ==========================================================================
@@ -1004,14 +1007,14 @@ def setup():
     manifest_path = Path(manifest_rel_path)
     if manifest_path.exists():
         try:
-            from .manifest import load_manifest, get_entity_names
+            from .manifest import get_entity_names, load_manifest
 
             manifest = load_manifest(str(manifest_path))
             entity_names = get_entity_names(manifest)
             console.print(
                 f"  [green]\u2713[/green] Manifest valid ({len(entity_names)} entities: {', '.join(entity_names)})"
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - best-effort CLI check
             console.print(f"  [red]\u2717[/red] Manifest error: {e}")
             if not Confirm.ask("  Continue anyway?", default=False):
                 raise typer.Exit(1)
@@ -1086,7 +1089,7 @@ def setup():
                 )
             else:
                 existing_token_env = _existing_auth.get("token_env", existing_token_env)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - best-effort CLI check
             pass
 
     console.print(
@@ -1138,7 +1141,7 @@ def setup():
             console.print(
                 f"  [green]\u2713[/green] Auth config saved to {manifest_path}"
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - best-effort CLI check
             console.print(f"  [yellow]![/yellow] Could not update manifest: {e}")
             console.print(
                 "  [dim]Add the auth section to manifest.json manually.[/dim]"
@@ -1314,6 +1317,7 @@ def setup():
                 ["sudo", "cat", str(service_file)],
                 capture_output=True,
                 text=True,
+                check=False,
             )
             installed = proc.stdout
 
@@ -1340,13 +1344,13 @@ def setup():
     entity_info = ""
     if manifest_path.exists():
         try:
-            from .manifest import load_manifest, get_entity_names
+            from .manifest import get_entity_names, load_manifest
 
             m = load_manifest(str(manifest_path))
             entity_info = (
                 f"\nEntities: {len(get_entity_names(m))} (from {manifest_rel_path})"
             )
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - best-effort CLI check
             pass
 
     # Auth-mode-specific post-setup instructions
@@ -1401,7 +1405,7 @@ def setup():
     )
 
 
-def _generate_systemd(env_path: Optional[Path] = None):
+def _generate_systemd(env_path: Path | None = None):
     """Internal systemd generation."""
     if env_path is None:
         env_path = Path.cwd() / ".env"
@@ -1472,6 +1476,7 @@ def _generate_systemd(env_path: Optional[Path] = None):
                 ["sudo", "tee", str(output_path)],
                 input=unit_content.encode(),
                 capture_output=True,
+                check=False,
             )
             if proc.returncode != 0:
                 console.print(

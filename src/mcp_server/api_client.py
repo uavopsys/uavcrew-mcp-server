@@ -96,7 +96,7 @@ class ApiClient:
             if 200 <= response.status_code < 300:
                 try:
                     data = response.json()
-                except Exception:
+                except ValueError:  # body isn't JSON
                     data = response.text
                 return {
                     "success": True,
@@ -107,7 +107,7 @@ class ApiClient:
             # Client/server error (4xx/5xx)
             try:
                 details = response.json()
-            except Exception:
+            except ValueError:  # body isn't JSON
                 details = response.text
 
             details = _sanitize_error_details(details)

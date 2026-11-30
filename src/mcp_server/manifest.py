@@ -59,7 +59,7 @@ def load_manifest(path: str | None = None) -> dict[str, Any]:
 def _validate(manifest: dict, path: str) -> None:
     """Validate manifest structure."""
     if not isinstance(manifest, dict):
-        raise ValueError(f"Manifest must be a JSON object: {path}")
+        raise ValueError(f"Manifest must be a JSON object: {path}")  # noqa: TRY004 - manifest errors are all ValueError
 
     # api_base_url
     if "api_base_url" not in manifest:
@@ -87,7 +87,7 @@ def _validate(manifest: dict, path: str) -> None:
 def _validate_entity(name: str, entity: dict) -> None:
     """Validate a single entity definition."""
     if not isinstance(entity, dict):
-        raise ValueError(f"Entity '{name}' must be an object")
+        raise ValueError(f"Entity '{name}' must be an object")  # noqa: TRY004 - manifest errors are all ValueError
 
     # Required fields
     missing = _REQUIRED_ENTITY_FIELDS - set(entity.keys())
@@ -98,7 +98,7 @@ def _validate_entity(name: str, entity: dict) -> None:
         raise ValueError(f"Entity '{name}': path must be a non-empty string")
 
     if not isinstance(entity["read"], bool):
-        raise ValueError(f"Entity '{name}': read must be a boolean")
+        raise ValueError(f"Entity '{name}': read must be a boolean")  # noqa: TRY004 - manifest errors are all ValueError
 
     # Optional: search
     if "search" in entity and not isinstance(entity["search"], bool):
@@ -117,7 +117,7 @@ def _validate_entity(name: str, entity: dict) -> None:
 def _validate_action(entity_name: str, action_name: str, action: dict) -> None:
     """Validate a single action definition."""
     if not isinstance(action, dict):
-        raise ValueError(f"Entity '{entity_name}' action '{action_name}' must be an object")
+        raise ValueError(f"Entity '{entity_name}' action '{action_name}' must be an object")  # noqa: TRY004 - manifest errors are all ValueError
 
     missing = _REQUIRED_ACTION_FIELDS - set(action.keys())
     if missing:
@@ -154,7 +154,7 @@ def _validate_auth(manifest: dict) -> None:
 
     auth = manifest["auth"]
     if not isinstance(auth, dict):
-        raise ValueError("auth must be an object")
+        raise ValueError("auth must be an object")  # noqa: TRY004 - manifest errors are all ValueError
 
     mode = auth.get("mode")
     if mode not in _VALID_AUTH_MODES:

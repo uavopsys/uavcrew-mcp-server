@@ -4,12 +4,11 @@ Tests the TokenResolver class that replaces tenant_db.py for
 resolving tenant_id → K4 (client API token).
 """
 
-import os
-import pytest
 import httpx
+import pytest
 import respx
 
-from mcp_server.token_resolver import ResolveResult, TokenResolver
+from mcp_server.token_resolver import TokenResolver
 
 
 class TestStaticMode:
