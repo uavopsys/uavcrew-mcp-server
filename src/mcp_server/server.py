@@ -280,6 +280,22 @@ async def list_entities(
 # Tool: search
 # ---------------------------------------------------------------------------
 
+# Entity names the backend's unified search endpoint (GET /search/) understands.
+UNIFIED_SEARCH_TYPES = frozenset(
+    {
+        "aircraft",
+        "checklist",
+        "crew",
+        "fleet",
+        "flight",
+        "maintenance",
+        "mission",
+        "pilot",
+        "record",
+        "service",
+    }
+)
+
 
 @mcp.tool(**_read_only("Search records"))
 async def search(
@@ -307,6 +323,15 @@ async def search(
                 "entity": entity,
                 "message": f"Search not available for '{entity}'.",
             }
+        if entity not in UNIFIED_SEARCH_TYPES:
+            return {
+                "available": False,
+                "entity": entity,
+                "message": (
+                    f"Search isn't supported for '{entity}'. "
+                    "Use list_entities to browse these records."
+                ),
+            }
 
     token = _resolve_token()
     if not token:
@@ -315,20 +340,24 @@ async def search(
             "error": "No API token available for this tenant.",
         }
 
-    # Use unified search endpoint if available, else per-entity search
-    headers = _agent_headers()
+    # The backend's unified search endpoint is the only one that filters by
+    # the query; the per-entity list endpoints ignore it. Scope it with
+    # ``types`` so a typed search returns only that entity's matches.
     if entity:
-        search_params = {"search": query}
-        entity_def = get_entity(_manifest, entity)
-        path = entity_def["path"]
-        return await _api_client.get(
-            path, token, query=search_params, extra_headers=headers
-        )
+        types = [entity]
     else:
-        # Unified search across all entities
-        return await _api_client.get(
-            "/search", token, query={"q": query}, extra_headers=headers
-        )
+        types = [
+            name
+            for name in get_entity_names(_manifest)
+            if name in UNIFIED_SEARCH_TYPES
+            and (get_entity(_manifest, name) or {}).get("search", False)
+        ]
+    return await _api_client.get(
+        "/search/",
+        token,
+        query={"q": query, "types": ",".join(types)},
+        extra_headers=_agent_headers(),
+    )
 
 
 # ---------------------------------------------------------------------------
