@@ -161,6 +161,11 @@
                 "update": {
                     "method": "PATCH",
                     "path": "/leads/{id}"
+                },
+                "log_contact": {
+                    "method": "POST",
+                    "path": "/leads/{id}/contact-log",
+                    "description": "Add an entry to the lead's contact log: who reached whom, how, and what happened. Required params: notes (non-empty string). Optional: channel (in_person, call, text, email, dm; defaults to the lead's channel). The log is time-stamped and never changes the lead's status; use update for that."
                 }
             }
         },
