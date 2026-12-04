@@ -372,10 +372,12 @@ async def action(
     id: str | None = None,
     params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Execute a write action on an entity.
+    """Execute an action on an entity.
 
     Actions are entity-specific operations like create, update, start, complete.
     Read the entities://manifest resource to discover available actions per entity.
+    Write actions (POST/PATCH/DELETE) send params in the request body; GET
+    actions are reads and send params in the query string.
 
     Args:
         entity: Entity type (e.g., "pilot", "aircraft", "mission").

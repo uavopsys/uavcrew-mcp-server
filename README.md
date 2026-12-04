@@ -223,6 +223,14 @@ The gateway is driven by a `manifest.json` file that declares your entities, API
 }
 ```
 
+Entity conventions:
+
+- **`read`** — expose `get_entity`/`list_entities` for the entity. **`search`** — allow the `search` tool for it (omit or `false` when your API has no search endpoint; list still works).
+- **Actions** are write operations (`create`, `update`, state transitions like `approve` or `touch`) that take a `params` object — one function with arguments, not a verb per variable. Multi-word names (e.g. `log_contact`) are supported.
+- **GET actions are reads**, not writes — they execute immediately (no approval flow) and their params are sent in the query string, not a body (HTTP GET has no body semantics).
+- **`{id}` in a path** marks the action as targeting a specific record; the gateway substitutes the `id` argument. Collection paths (create) take no `{id}`.
+- **Paths must mirror your API's registered routes exactly.** Django Ninja registers most collections with a trailing slash (`/pilots/`) and detail routes without one (`/pilots/<id>`), and Django does not apply `APPEND_SLASH` on POST — so a wrong slash 404s writes. Flat routes registered without a slash (e.g. `/campaigns/memberships`) must be declared without one.
+
 ### Authentication Modes
 
 The gateway supports two authentication modes, configured in `manifest.json`:
@@ -264,7 +272,7 @@ The gateway exposes 4 tools and 1 resource to UAVCrew AI agents:
 | `get_entity` | Get a single entity record by ID (or singleton like company) |
 | `list_entities` | List entity records with filtering, sorting, and pagination |
 | `search` | Search across one or all entity types |
-| `action` | Execute a write action on an entity (create, update, start, etc.) |
+| `action` | Execute an action on an entity (create, update, approve, …). Write params go in the body; GET actions are reads and their params go in the query string |
 
 | Resource | Description |
 |----------|-------------|
