@@ -39,6 +39,7 @@ def test_aircraft_comment_action(monkeypatch):
         request.assert_awaited_once_with(
             "POST", "/aircraft/aircraft-uuid/comments", "tenant-api-key",
             params={"content": "Inspect propellers before next flight."},
+            query=None,
             extra_headers={"X-Agent": "sterling"},
         )
     finally:

@@ -31,7 +31,7 @@ def test_lead_log_contact_action(monkeypatch):
         assert result["success"] is True
         request.assert_awaited_once_with(
             "POST", "/leads/lead-uuid/contact-log", "tenant-api-key",
-            params=params, extra_headers={"X-Agent": "tucker"},
+            params=params, query=None, extra_headers={"X-Agent": "tucker"},
         )
     finally:
         server._current_token.reset(token_context)

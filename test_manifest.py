@@ -1,6 +1,18 @@
 """
-Validate MCP manifest against Django API conventions.
+Validate MCP manifest against Django Ninja API conventions.
 Run: python test_manifest.py
+
+The client API is Django Ninja, and Django does not APPEND_SLASH on POST,
+so every path must match the registered route exactly:
+
+- Most collection routes are registered WITH a trailing slash ("/pilots/"),
+  so create actions and entity list paths keep the slash.
+- Detail routes are registered WITHOUT one ("/pilots/<id>"), so any path
+  containing {id} must not end with a slash.
+- Some collection routes are registered without a slash (e.g. the flat
+  "/campaigns/memberships" route) — mirror the registration, no slash.
+
+GETs to a slash-mismatched path sometimes survive via redirect; POSTs 404.
 """
 
 import json
@@ -14,20 +26,18 @@ def test_manifest():
     errors = []
 
     for entity, config in m.get("entities", {}).items():
-        # Base path must end with /
         base_path = config.get("path", "")
-        if base_path and not base_path.endswith("/"):
-            errors.append(f"{entity}: base path '{base_path}' missing trailing slash")
+        if not base_path.startswith("/"):
+            errors.append(f"{entity}: base path '{base_path}' must start with /")
 
         for action, aconfig in config.get("actions", {}).items():
             path = aconfig.get("path", "")
             method = aconfig.get("method", "")
 
-            # ALL action paths must end with / (Django APPEND_SLASH)
-            if not path.endswith("/"):
+            if "{id}" in path and path.endswith("/"):
                 errors.append(
-                    f"{entity}.{action}: {method} '{path}' missing trailing slash — "
-                    f"Django APPEND_SLASH will reject {method} without slash"
+                    f"{entity}.{action}: {method} '{path}' has a trailing slash — "
+                    "Ninja detail routes are registered without one and would 404"
                 )
 
     if errors:

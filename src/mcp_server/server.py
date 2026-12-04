@@ -429,7 +429,14 @@ async def action(
 
     method = action_def["method"]
     return await _api_client.request(
-        method, path, token, params=params, extra_headers=_agent_headers()
+        method,
+        path,
+        token,
+        # GET bodies are ignored by HTTP semantics — params go in the query
+        # string (e.g. a GET action's `channel` filter).
+        params=None if method == "GET" else params,
+        query=params if method == "GET" else None,
+        extra_headers=_agent_headers(),
     )
 
 

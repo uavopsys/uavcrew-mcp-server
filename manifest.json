@@ -169,6 +169,67 @@
                 }
             }
         },
+        "campaign": {
+            "path": "/campaigns/",
+            "id_field": "id",
+            "read": true,
+            "search": false,
+            "actions": {
+                "create": {
+                    "method": "POST",
+                    "path": "/campaigns/",
+                    "description": "Create an outreach campaign: a group of leads sharing one goal (e.g. 'book 5 roof-inspection demos'), entrance criteria, and a unified message. Required params: name, goal. Optional: entrance_criteria, service_id, message_template_email (slots {first_name} {company} {service}), message_script_call, message_script_text, touch_limit (default 4, touches before a lead goes cold), cadence_days (default 3). Starts in draft."
+                },
+                "update": {
+                    "method": "PATCH",
+                    "path": "/campaigns/{id}",
+                    "description": "Update campaign fields including goal, entrance criteria and the unified message templates. Status changes go here too and must follow draft → active ↔ paused → done."
+                }
+            }
+        },
+        "membership": {
+            "path": "/campaigns/memberships",
+            "id_field": "id",
+            "read": true,
+            "search": false,
+            "actions": {
+                "create": {
+                    "method": "POST",
+                    "path": "/campaigns/memberships",
+                    "description": "Add a lead to a campaign as a candidate — the membership is the lead's place in that campaign. Required params: campaign_id, lead_id. Optional: fit_rating (strong, maybe, weak) and fit_reason — your one-line verdict on the campaign's entrance criteria. The operator approves candidates before outreach starts. A lead already live (approved/in_progress) in another campaign is refused: one active campaign per lead."
+                },
+                "approve": {
+                    "method": "POST",
+                    "path": "/campaigns/memberships/{id}/approve",
+                    "description": "Accept a candidate into the sequence; its first touch becomes due."
+                },
+                "exclude": {
+                    "method": "POST",
+                    "path": "/campaigns/memberships/{id}/exclude",
+                    "description": "Pull the lead out of the campaign, keeping its touch history."
+                },
+                "reset": {
+                    "method": "POST",
+                    "path": "/campaigns/memberships/{id}/reset",
+                    "description": "Re-enter a cold or excluded lead as a candidate with fresh touch counters; the earlier sequence's history is kept."
+                },
+                "touch": {
+                    "method": "POST",
+                    "path": "/campaigns/memberships/{id}/touch",
+                    "description": "Record one outreach touch; the step number auto-increments. Optional params: channel (in_person, call, text, email, dm; default email), message_body (omit to use the rendered unified message for the channel), outcome (no_reply, replied, booked, negative). The touch is mirrored onto the lead's contact log. At the campaign's touch_limit without a reply, the membership goes cold automatically."
+                },
+                "reply": {
+                    "method": "POST",
+                    "path": "/campaigns/memberships/{id}/reply",
+                    "description": "Log the lead's response to the latest touch. Required param: outcome — replied or booked engages the lead (it carries on in the normal pipeline); negative goes cold. Optional: notes."
+                },
+                "render": {
+                    "method": "GET",
+                    "path": "/campaigns/memberships/{id}/render",
+                    "description": "Preview the campaign's unified message rendered for this lead. Use it before touch when personalizing the body. Optional param: channel (default email; call and text return the scripts)."
+                }
+            }
+        },
         "record": {
             "path": "/records/",
             "id_field": "id",
